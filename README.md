@@ -173,6 +173,38 @@ precios, operaciones corporativas, indicadores, paneles, noticias y temas, seña
 llamadas al modelo y llamadas a proveedores con cupo. Cada tabla se crea y migra sola
 al instanciarse. `data/` no está en git.
 
+## Despliegue
+
+El bot corre en un servidor como contenedor: la imagen (`Dockerfile`) lleva solo el
+núcleo, sin los extras, y arranca `analyzer serve`. Cada push a `main` pasa las tres
+puertas y publica la imagen en `ghcr.io/joanmartorell/market-analyzer` con el SHA del
+commit y `latest` (`.github/workflows/ci.yml`). El servidor no se actualiza solo.
+
+Primera vez, en el servidor:
+
+```bash
+mkdir -p /opt/market-analyzer/data && cd /opt/market-analyzer
+# copiar aquí deploy/docker-compose.yml, el .env como analyzer.env y el contenido de data/
+chmod 600 analyzer.env
+chown -R 10001:10001 data                 # el usuario del contenedor
+docker compose run --rm market-analyzer config-check
+docker compose up -d
+```
+
+Día a día:
+
+```bash
+docker compose logs -f --tail 50          # plan, espera, lanzamiento y resultado
+docker compose pull && docker compose up -d   # actualizar a la última imagen
+docker compose run --rm market-analyzer ingest status -r europe
+```
+
+Solo puede haber un `serve` encendido: dos a la vez duplican los mensajes y gastan doble
+cupo. Reiniciar el contenedor dentro de los 30 minutos siguientes a un `run_at` repite
+ese ciclo, así que conviene actualizar lejos de las horas de lanzamiento. Lo que hay en
+`data/` (señales, conciliaciones, respuestas del modelo, memoria de tickers) no se puede
+reconstruir: tiene que entrar en la copia de seguridad del servidor.
+
 ## Desarrollo
 
 ```bash

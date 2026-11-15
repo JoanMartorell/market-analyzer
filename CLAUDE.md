@@ -77,6 +77,9 @@ src/delivery/        consola y Telegram; Message + Dispatcher
 config/              settings.yaml, sources.yaml, regions/*.yaml, rules/*.yaml
 prompts/             analyst_system.md
 tests/               espejo de src; conftest con cfg real sin credenciales
+Dockerfile           imagen de producción: solo el núcleo, arranca `analyzer serve`
+deploy/              docker-compose.yml del servidor (proyecto Compose propio, sin puertos)
+.github/workflows/   ci.yml: las tres puertas y, en main, la imagen a GHCR (no despliega)
 ```
 
 ## Cómo se añade una pieza

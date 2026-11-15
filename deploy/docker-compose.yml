@@ -1,0 +1,45 @@
+name: market-analyzer
+
+# Despliegue en el servidor, en su propia carpeta (/opt/market-analyzer) y como proyecto
+# Compose aparte del resto de servicios: el bot no escucha en ningún puerto, no pasa por
+# el proxy y no habla con ninguna base de datos ajena; solo hace conexiones salientes.
+#
+# En la carpeta, junto a este fichero:
+#   analyzer.env   los secretos (mismas claves que .env.example), permisos 600
+#   data/          market.duckdb y universe/, propiedad del UID 10001
+#   .env           opcional: MARKET_ANALYZER_TAG=<sha> para fijar una versión
+#
+# Una sola instancia: dos `serve` a la vez duplican los mensajes y gastan doble cupo,
+# porque cada base de datos lleva su propia cuenta.
+
+services:
+  market-analyzer:
+    image: ghcr.io/joanmartorell/market-analyzer:${MARKET_ANALYZER_TAG:-latest}
+    container_name: market-analyzer
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file: analyzer.env
+    environment:
+      # Hora de los logs. Los lanzamientos no dependen de esto: el planificador usa
+      # settings.local_timezone.
+      TZ: Europe/Madrid
+    volumes:
+      - ./data:/app/data
+    # SIGINT y no SIGTERM: `serve` lo recibe como KeyboardInterrupt y sale ordenadamente.
+    # Python como PID 1 ignora SIGTERM y Docker acabaría matándolo a los 10 s.
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+    # Pico medido sin red: 350 MB. El ciclo completo está por medir; ajustar tras el
+    # primero con `docker stats`.
+    mem_limit: 768m
+    cpus: 2
+    # DuckDB, BLAS y las descargas de yfinance abren hilos: el límite cuenta hilos.
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

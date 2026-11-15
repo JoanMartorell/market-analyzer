@@ -1,0 +1,72 @@
+name: CI
+
+# Pull request: las tres puertas (ruff + formato, mypy, pytest) y nada más.
+# Push a main: las tres puertas y, si pasan, la imagen a GHCR etiquetada con el SHA
+# del commit y con `latest`.
+#
+# No despliega: el servidor se actualiza a mano (`docker compose pull && docker compose
+# up -d`, ver README). Reiniciar el bot a mitad de ciclo, o dentro del periodo de gracia
+# de un run_at, repite el ciclo; mejor elegir el momento.
+#
+# Las actions van fijadas por SHA de commit (el tag es solo un comentario).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/joanmartorell/market-analyzer
+  UV_VERSION: "0.11.2"   # la misma que el Dockerfile
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - name: Instalar uv y dependencias
+        run: |
+          pip install "uv==${UV_VERSION}"
+          uv sync --frozen
+      - name: Ruff (lint)
+        run: uv run ruff check src tests
+      - name: Ruff (formato)
+        run: uv run ruff format --check src tests
+      - name: mypy
+        run: uv run mypy src tests
+      - name: pytest
+        run: uv run pytest -q
+
+  image:
+    if: github.event_name == 'push'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,21 @@
+# Lo que no debe entrar en el contexto de construcción. Los secretos y los datos
+# nunca van en la imagen: llegan por entorno y por volumen.
+.env
+.env.*
+data/
+
+.git/
+.github/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.idea/
+**/__pycache__/
+
+tests/
+deploy/
+Dockerfile
+.dockerignore
+CLAUDE.md
