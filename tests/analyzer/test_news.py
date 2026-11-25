@@ -24,6 +24,7 @@ from analyzer.steps.news.sources import (
 from analyzer.storage import NEWS_COLUMNS, NewsStore, connect
 from core.config import AppConfig, Env
 from core.config import NewsSource as NewsSourceConfig
+from core.config.schema import Settings
 
 AS_OF = date(2026, 9, 17)
 NOW = datetime(2026, 9, 18, 6, 0, tzinfo=UTC)
@@ -267,7 +268,17 @@ def test_run_news_fails_when_every_source_fails(store: NewsStore) -> None:
 
 @pytest.fixture
 def cfg_tmp(cfg: AppConfig, tmp_path: Path) -> AppConfig:
-    return replace(cfg, env=Env(_env_file=None, ma_data_dir=tmp_path))
+    # Con el modelo encendido, esté como esté en settings.yaml: sin él no se descargan.
+    return replace(
+        cfg,
+        env=Env(_env_file=None, ma_data_dir=tmp_path),
+        settings=_llm(cfg, enabled=True),
+    )
+
+
+def _llm(cfg: AppConfig, *, enabled: bool) -> Settings:
+    llm = cfg.settings.llm.model_copy(update={"enabled": enabled})
+    return cfg.settings.model_copy(update={"llm": llm})
 
 
 def _recent(article: Article) -> Article:
@@ -316,6 +327,22 @@ def test_step_reports_source_without_key_and_continues(
 
     assert outcome.status is StepStatus.OK
     assert outcome.message == "1 noticia de 1 valores, 1 nuevas (fake 1, fake 1; finnhub sin clave)"
+
+
+def test_step_skips_when_the_model_is_off(
+    cfg_tmp: AppConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = FakeSource("fake", [_recent(_article("AAPL", 1, source="fake"))])
+    monkeypatch.setattr("analyzer.steps.news.step.build_source", lambda sid, c, e: source)
+    ctx = _ctx(replace(cfg_tmp, settings=_llm(cfg_tmp, enabled=False)), _targets("AAPL"))
+
+    outcome = News().run(ctx)
+
+    assert outcome.status is StepStatus.SKIPPED
+    assert outcome.message == "modelo desactivado (llm.enabled): nadie leería las noticias"
+    assert source.calls == []  # ni una llamada: no se gasta cupo
+    assert ctx.data["news_targets"].empty  # y el paso siguiente tampoco agrupa nada
+    assert ctx.data["articles"].empty
 
 
 def test_step_downloads_for_candidates_and_positions(

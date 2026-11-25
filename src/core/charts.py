@@ -31,9 +31,11 @@ from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from analyzer.patterns import PatternMatch, adjusted_ohlc
+from analyzer.patterns import DEFAULT_PARAMS, PatternMatch, adjusted_ohlc
 
-SESSIONS = 110  # velas que se enseñan si la figura no pide más
+# Velas que se enseñan si la figura no pide más: el mismo contexto con el que el
+# detector decide si el cierre es el extremo de la secuencia.
+SESSIONS = DEFAULT_PARAMS.context_bars
 LEFT_MARGIN = 12  # velas a la izquierda del primer pivote
 RIGHT_MARGIN = 16  # hueco a la derecha para rotular los niveles
 SIZE_INCHES = (8.0, 4.5)

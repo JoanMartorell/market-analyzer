@@ -4,7 +4,9 @@ Objetivos: los candidatos del screener más ``ctx.data["open_positions"]``
 (ticker, mic) si algún paso anterior lo deja; hoy no hay gestor de
 posiciones y llega vacío. Con ``only_candidates_and_open_positions`` a
 falso se piden noticias de todo el panel. Sin objetivos, o en una región
-sin fuentes (``technical_only``), el paso se salta sin error.
+sin fuentes (``technical_only``), el paso se salta sin error. También se
+salta con el modelo desactivado (``llm.enabled``): las noticias solo las lee
+el modelo, y descargarlas gastaría cupo para nada.
 
 Deja en ``ctx.data["news"]`` un ``NewsReport`` y en ``ctx.data["articles"]``
 el DataFrame de artículos de esta ejecución (vacío si se saltó).
@@ -39,6 +41,12 @@ class News:
             return StepOutcome(
                 status=StepStatus.SKIPPED,
                 message="sin candidatos ni posiciones abiertas: no se descargan noticias",
+            )
+        if not ctx.cfg.settings.llm.enabled:
+            ctx.data["news_targets"] = targets.iloc[:0]  # tampoco hay temas que agrupar
+            return StepOutcome(
+                status=StepStatus.SKIPPED,
+                message="modelo desactivado (llm.enabled): nadie leería las noticias",
             )
         if not ctx.region.providers.news:
             return StepOutcome(status=StepStatus.SKIPPED, message="región sin fuentes de noticias")

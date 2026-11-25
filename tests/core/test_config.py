@@ -33,13 +33,17 @@ def test_repo_config_loads(empty_env: Env) -> None:
         "bull_flag",
         "bear_flag",
     }
-    # La regla de indicadores convive en todas las regiones con los patrones de compra.
-    # Los de corto tienen regla pero ninguna región los usa: su histórico no los respalda.
+    # Las regiones solo usan los patrones de compra. Los de corto y la regla de
+    # indicadores tienen su YAML pero ninguna región los evalúa.
     for region in cfg.regions.values():
-        assert region.rules[0] == "oversold_uptrend"
-        directions = {cfg.rules[rule_id].output.direction for rule_id in region.rules}
-        assert directions == {"long"}
-        assert len(region.rules) == 5
+        assert region.rules == [
+            "double_bottom",
+            "inv_head_shoulders",
+            "ascending_triangle",
+            "bull_flag",
+        ]
+        assert {cfg.rules[rule_id].output.direction for rule_id in region.rules} == {"long"}
+    assert cfg.settings.llm.enabled is False  # sin modelo: las señales son las de las reglas
     # Cada patrón del catálogo tiene su regla, con la dirección que le corresponde.
     for spec in PATTERNS:
         assert cfg.rules[spec.name].output.direction == spec.direction
@@ -61,10 +65,13 @@ def test_missing_env_vars_only_for_enabled_regions(empty_env: Env) -> None:
         rid: region.model_copy(update={"enabled": rid == "americas"})
         for rid, region in loaded.regions.items()
     }
-    cfg = replace(loaded, regions=regions)
+    llm = loaded.settings.llm.model_copy(update={"enabled": True})
+    cfg = replace(loaded, regions=regions, settings=loaded.settings.model_copy(update={"llm": llm}))
     missing = cfg.missing_env_vars()
 
     assert missing["llm"] == ["ANTHROPIC_API_KEY"]
+    # Con el modelo apagado, su clave deja de hacer falta.
+    assert "llm" not in replace(cfg, settings=loaded.settings).missing_env_vars()
     assert missing["news:finnhub"] == ["FINNHUB_API_KEY"]
     assert missing["provider:sec_edgar"] == ["SEC_EDGAR_USER_AGENT"]
     # eodhd solo lo usan Europa y APAC, que aquí están apagadas

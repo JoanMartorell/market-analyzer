@@ -87,7 +87,7 @@ siguiente sesión de su bolsa.
 
 ## Patrones chartistas
 
-Además de la regla de indicadores (`oversold_uptrend`), cada región evalúa ocho figuras:
+Las señales salen de figuras del precio. El detector conoce ocho:
 
 | | COMPRAR | VENDER EN CORTO |
 |---|---|---|
@@ -97,7 +97,16 @@ Además de la regla de indicadores (`oversold_uptrend`), cada región evalúa oc
 Las cuatro figuras de corto se detectan y se miden, pero hoy ninguna región las usa como
 regla: en cinco años de Américas las cuatro perdieron de media (entre -0,7 % y -2,9 %
 por operación), también en 2022. El sistema solo emite señales de compra hasta que se
-reactiven en `rules:` de la región.
+reactiven en `rules:` de la región. La regla de indicadores `oversold_uptrend` tampoco
+está activa: solo se envían operaciones con figura.
+
+Una ruptura no es señal si deja el precio en el extremo de toda la secuencia: una compra
+cuyo cierre es el más alto de las últimas 110 sesiones (las que enseña el gráfico) se
+descarta, y lo mismo una venta en el más bajo. En cinco años de Américas eso quita dos
+de cada tres banderas alcistas y triángulos ascendentes, y casi ningún doble suelo.
+
+El modelo está apagado (`llm.enabled: false`): no hay veredicto ni se descargan
+noticias, y cada candidato de las reglas es una operación con su mensaje y su gráfico.
 
 - El detector (`src/analyzer/patterns/`) saca los pivotes del precio con un zigzag en
   ATR y da la figura por completada el día en que el cierre rompe su línea. Lo que se

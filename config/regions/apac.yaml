@@ -34,7 +34,6 @@ news:
   strategy: technical_only         # FinBERT es monolingüe; sin traducción, solo reglas técnicas
 
 rules:
-  - oversold_uptrend               # convive con los patrones para poder compararlos
   - double_bottom                  # patrones chartistas: largo
   - inv_head_shoulders
   - ascending_triangle
@@ -45,3 +44,5 @@ rules:
   # bajista -2,9 % (909). Las reglas y el detector siguen y `analyzer patterns stats
   # --years 5` las mide; para reactivar una, añadirla aquí:
   #   double_top, head_shoulders, descending_triangle, bear_flag
+  # oversold_uptrend (indicadores, sin figura que dibujar): sin activar desde el
+  # 2026-11-25; solo se envían operaciones de patrones. Su regla sigue en config/rules.

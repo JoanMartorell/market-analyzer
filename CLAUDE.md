@@ -157,12 +157,20 @@ deploy/              docker-compose.yml del servidor (proyecto Compose propio, s
   configuración intacta. Dos regiones activas no pueden compartir bolsa porque
   la clave de señal no lleva región. Europa depende de
   que Yahoo publique a tiempo (EODHD gratuito solo rescata 20 valores/día).
+- El modelo está apagado (`llm.enabled: false`, desde el 2026-11-25): el paso `llm` se
+  salta, `news` también (nadie leería las noticias) y las señales salen sin veredicto;
+  cada candidato es una operación con su mensaje y su gráfico. El código del modelo
+  sigue y se reactiva con `enabled: true`.
 - Patrones chartistas: ocho figuras (doble suelo/techo, HCH y HCH invertido, triángulo
-  ascendente/descendente, bandera alcista/bajista) conviven con `oversold_uptrend` en
-  todas las regiones, pero solo las cuatro de compra. Las de corto (`double_top`,
+  ascendente/descendente, bandera alcista/bajista), de las que las regiones solo usan
+  las cuatro de compra. Las de corto (`double_top`,
   `head_shoulders`, `descending_triangle`, `bear_flag`) tienen regla y columna y ninguna
-  región las usa: en cinco años de Américas perdieron de media, también en 2022. Se
+  región las usa: en cinco años de Américas perdieron de media, también en 2022. La
+  regla de indicadores `oversold_uptrend` tampoco está en ninguna región: solo se envían
+  operaciones con figura. Todas se
   reactivan añadiéndolas a `rules:`; hoy el sistema solo emite señales de compra.
+  Una ruptura no es señal si su cierre es el extremo de las últimas `context_bars`
+  sesiones (110, las que enseña el gráfico): compra en el máximo o venta en el mínimo.
   Cuñas, triples y triángulos simétricos no están. Si dos figuras
   rompen el mismo día en un valor, la columna es de la primera de `PATTERNS`. Los umbrales (`PatternParams`) van en código, no en YAML. Las columnas
   `pat_*` solo se rellenan en filas nuevas: los días anteriores a su alta quedan a NULL

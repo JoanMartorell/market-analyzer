@@ -83,6 +83,9 @@ class PatternParams:
     flag_min_bars: int = 4  # sesiones mínimas de pausa entre el máximo del mástil y la ruptura
     flag_max_bars: int = 20
     flag_max_retrace: float = 0.5  # parte del mástil que la pausa puede devolver
+    # Contexto: una compra cuyo cierre es el más alto de estas sesiones no es señal (ni
+    # una venta en el más bajo). Es también lo que enseña el gráfico de la operación.
+    context_bars: int = 110
 
 
 DEFAULT_PARAMS = PatternParams()

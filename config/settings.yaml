@@ -49,7 +49,7 @@ news:
     normalized_length: 0.2
 
 llm:
-  enabled: true
+  enabled: false                   # desactivado el 2026-11-25: las señales son las de los patrones, sin veredicto
   model: claude-sonnet-5
   effort: high                     # medir esto antes de montar una cascada de modelos
   max_tokens: 8192

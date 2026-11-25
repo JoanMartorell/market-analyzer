@@ -223,7 +223,12 @@ class FakeAnthropic:
 
 @pytest.fixture
 def cfg_tmp(cfg: AppConfig, tmp_path: Any) -> AppConfig:
-    return replace(cfg, env=Env(_env_file=None, ma_data_dir=tmp_path))
+    # Con el modelo encendido, esté como esté en settings.yaml: aquí se prueba el paso.
+    return replace(
+        cfg,
+        env=Env(_env_file=None, ma_data_dir=tmp_path),
+        settings=_with_llm(cfg, enabled=True),
+    )
 
 
 @pytest.fixture

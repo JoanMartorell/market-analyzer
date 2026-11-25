@@ -285,7 +285,8 @@ def cfg_tmp(cfg: AppConfig, tmp_path: Path) -> AppConfig:
 def test_step_uses_region_rules_and_leaves_candidates(cfg_tmp: AppConfig) -> None:
     with connect(cfg_tmp) as con:
         store = IndicatorStore(con, "prod", INDICATOR_COLUMNS)
-        store.upsert(_history("AAPL", rsi=OVERSOLD_RSI, macd=CROSS_MACD))
+        # Cumple la regla de indicadores y rompe un doble suelo: solo cuenta el patrón.
+        store.upsert(_with_breakout(_history("AAPL", rsi=OVERSOLD_RSI, macd=CROSS_MACD)))
         panel = _panel(store, {"AAPL": "Information Technology"})
     ctx = StepContext(cfg=cfg_tmp, region=cfg_tmp.regions["americas"], as_of=AS_OF)
     ctx.data["panel"] = panel
@@ -293,12 +294,11 @@ def test_step_uses_region_rules_and_leaves_candidates(cfg_tmp: AppConfig) -> Non
     outcome = Screener().run(ctx)
 
     assert outcome.message == (
-        "1 candidato entre 1 valores: oversold_uptrend 1/1, double_bottom 0/1, "
-        "inv_head_shoulders 0/1, ascending_triangle 0/1, bull_flag 0/1; AAPL 1.00"
+        "1 candidato entre 1 valores: double_bottom 1/1, inv_head_shoulders 0/1, "
+        "ascending_triangle 0/1, bull_flag 0/1; AAPL 0.80"
     )
-    assert (
-        ctx.data["candidates"]["rule_hash"].iloc[0] == cfg_tmp.rules["oversold_uptrend"].source_hash
-    )
+    assert ctx.data["candidates"]["rule_id"].tolist() == ["double_bottom"]
+    assert ctx.data["candidates"]["rule_hash"].iloc[0] == cfg_tmp.rules["double_bottom"].source_hash
 
 
 def test_step_requires_panel(cfg_tmp: AppConfig) -> None:

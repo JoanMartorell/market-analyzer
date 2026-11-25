@@ -1,5 +1,6 @@
 """Patrones chartistas: pivotes, figuras, causalidad, escala ajustada y evaluación."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import numpy as np
@@ -144,9 +145,10 @@ def test_head_and_shoulders_is_the_mirror_image_and_goes_short() -> None:
 
 # --- continuación ---------------------------------------------------------------
 
+# Las dos series vienen de más arriba: la ruptura no deja el precio en el máximo de todo.
 # Mínimos en 100, 107 y 113 bajo dos máximos en 120, y ruptura de la resistencia.
 ASCENDING_TRIANGLE: Waypoints = [
-    (0, 110),
+    (0, 135),
     (15, 100),
     (30, 120),
     (40, 107),
@@ -154,8 +156,9 @@ ASCENDING_TRIANGLE: Waypoints = [
     (58, 113),
     (68, 126),
 ]
-# Lateral en 100, mástil hasta 120 en diez sesiones, pausa hasta 115 y nuevo máximo.
-BULL_FLAG: Waypoints = [(0, 100), (20, 100), (30, 120), (38, 115), (42, 123)]
+# Caída desde 140, lateral en 100, mástil hasta 120 en diez sesiones, pausa hasta 115
+# y cierre por encima del mástil.
+BULL_FLAG: Waypoints = [(0, 140), (8, 100), (20, 100), (30, 120), (38, 115), (42, 123)]
 
 
 def test_ascending_triangle_breaks_the_flat_resistance() -> None:
@@ -235,6 +238,38 @@ def test_a_breakout_that_already_reached_the_target_is_not_a_signal() -> None:
     gap["date"] = gap["date"] + pd.Timedelta(days=1)
 
     assert find_patterns(pd.concat([bars, gap], ignore_index=True)) == []
+
+
+# --- el extremo de la secuencia -------------------------------------------------
+
+
+def test_a_buy_at_the_top_of_the_whole_sequence_is_not_a_signal() -> None:
+    # La misma bandera sin nada más alto antes: el cierre que rompe es el máximo de todo.
+    at_the_top: Waypoints = [(0, 100), (20, 100), (30, 120), (38, 115), (42, 123)]
+
+    assert find_patterns(_bars(at_the_top)) == []
+    assert [m.name for m in find_patterns(_bars(BULL_FLAG))] == ["bull_flag"]
+
+
+def test_a_short_at_the_bottom_of_the_whole_sequence_is_not_a_signal() -> None:
+    at_the_bottom: Waypoints = [(0, 130), (20, 130), (30, 110), (38, 115), (42, 107)]
+
+    assert find_patterns(_bars(at_the_bottom)) == []
+    assert [m.name for m in find_patterns(_bars(BULL_FLAG, mirror=230.0))] == ["bear_flag"]
+
+
+def test_the_sequence_is_the_last_context_bars_sessions() -> None:
+    # Con un contexto de 20 sesiones la caída inicial queda fuera y la ruptura es el máximo.
+    short_memory = replace(DEFAULT_PARAMS, context_bars=20)
+
+    assert find_patterns(_bars(BULL_FLAG), short_memory) == []
+
+
+def test_reversals_are_filtered_by_the_same_rule() -> None:
+    # Doble suelo sin la caída previa a la vista: 110 sesiones planas por delante la
+    # dejarían fuera; aquí basta con acortar el contexto para que el cierre sea el máximo.
+    assert [m.name for m in find_patterns(_bars(DOUBLE_BOTTOM))] == ["double_bottom"]
+    assert find_patterns(_bars(DOUBLE_BOTTOM), replace(DEFAULT_PARAMS, context_bars=15)) == []
 
 
 # --- sin mirar al futuro --------------------------------------------------------

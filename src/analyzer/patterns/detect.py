@@ -15,6 +15,11 @@ Las banderas no salen de los pivotes: su pausa es demasiado pequeña para
 el zigzag. Se comprueban en cada vela cuyo cierre supera el máximo de las
 anteriores, mirando hacia atrás el mástil y la pausa (``continuation``).
 
+Una ruptura no es señal si deja el precio en el extremo de toda la
+secuencia: una compra cuyo cierre es el más alto de las últimas
+``context_bars`` sesiones ya no tiene nada por encima con lo que medirse (y
+lo mismo una venta en el más bajo). Vale para todas las figuras.
+
 Todo se calcula en escala ajustada (un dividendo no es un movimiento). Los
 niveles que van a las columnas ``pat_*`` se devuelven a la escala del
 precio real del día de la ruptura, que es contra la que se compara el
@@ -153,18 +158,36 @@ def scan(high: Array, low: Array, close: Array, params: PatternParams) -> list[P
     atr = average_true_range(high, low, close, params.atr_length)
     zigzag = ZigZag(high, low, atr, params.reversal_atr)
     flags = [_FlagScan(spec, sign, high, low, close, params) for spec, sign in _FLAGS]
+    context = _Context(high, low, close, params.context_bars)
     armed: list[_Armed] = []
     matches: list[PatternMatch] = []
     for t in range(len(close)):
         if zigzag.step(t) is not None:
             armed = _arm(zigzag.pivots, close, atr, t, params)
-        matches.extend(_breakouts(armed, close, t, params))
+        found = _breakouts(armed, close, t, params)
         armed = [figure for figure in armed if not figure.done]
         for scanner in flags:
             flag = scanner.at(t, atr, params)
             if flag is not None:
-                matches.append(flag)
+                found.append(flag)
+        matches.extend(match for match in found if not context.at_extreme(match))
     return matches
+
+
+class _Context:
+    """Si el cierre de cada vela es el extremo de las ``bars`` sesiones anteriores."""
+
+    def __init__(self, high: Array, low: Array, close: Array, bars: int) -> None:
+        highest = pd.Series(high).rolling(bars, min_periods=1).max().shift(1)
+        lowest = pd.Series(low).rolling(bars, min_periods=1).min().shift(1)
+        # Sin velas anteriores la comparación con NaN es falsa: no hay extremo que valga.
+        self._at_high = close >= highest.to_numpy(dtype="float64")
+        self._at_low = close <= lowest.to_numpy(dtype="float64")
+
+    def at_extreme(self, match: PatternMatch) -> bool:
+        """Una compra en el máximo de la secuencia, o una venta en el mínimo."""
+        side = self._at_high if match.direction == "long" else self._at_low
+        return bool(side[match.bar])
 
 
 class _FlagScan:
