@@ -39,6 +39,10 @@ from core.config import Rule
 log = structlog.get_logger(__name__)
 
 RECENCY = "_recency"  # 0 = sesión de as_of, 1 = la anterior...
+# Régimen de mercado: fracción de valores del panel por encima de su media de 200
+# sesiones. Es un dato del día, igual para todos los valores, que las reglas pueden usar.
+MARKET_BREADTH = "market_breadth_200"
+MARKET_COLUMNS = (MARKET_BREADTH,)
 CANDIDATE_COLUMNS = (
     "ticker",
     "mic",
@@ -125,11 +129,14 @@ def run_screener(
     if not rules:
         raise ValueError("la región no tiene reglas")
     compiled = [compile_rule(rule) for rule in rules]
-    check_variables(compiled, set(panel.columns))
+    check_variables(compiled, set(panel.columns) | set(MARKET_COLUMNS))
 
     liquid = panel["avg_volume_20"] >= min_avg_volume  # NaN (histórico corto) queda fuera
     illiquid = int((~liquid).sum())
     frame = load_window(indicators, panel.loc[liquid], as_of, max(c.sessions for c in compiled))
+    # El régimen sale del panel entero (también los ilíquidos) y solo se conoce para hoy.
+    breadth = market_breadth(panel)
+    frame[MARKET_BREADTH] = np.where(frame[RECENCY] == 0, breadth, np.nan)
 
     results: list[RuleResult] = []
     found: list[pd.DataFrame] = []
@@ -151,8 +158,22 @@ def run_screener(
         rules=tuple(results),
         candidates=candidates.reset_index(drop=True),
     )
-    log.info("screener.done", detail=report.summary())
+    log.info("screener.done", detail=report.summary(), breadth=round(breadth, 3))
     return report
+
+
+def market_breadth(panel: pd.DataFrame) -> float:
+    """Fracción de valores del panel con el cierre ajustado sobre su media de 200 sesiones.
+
+    Solo cuentan los que tienen media (histórico suficiente). Sin ninguno es
+    NaN, y una regla que la exija no da señal: sin dato no se supone mercado
+    fuerte.
+    """
+    known = panel["sma_200"].notna() & panel["adj_close"].notna()
+    if not bool(known.any()):
+        return float("nan")
+    above = panel.loc[known, "adj_close"] > panel.loc[known, "sma_200"]
+    return float(above.mean())
 
 
 def compile_rule(rule: Rule) -> CompiledRule:

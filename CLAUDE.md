@@ -66,6 +66,7 @@ src/analyzer/
   engine.py          Step, StepContext, StepOutcome, StepError, PipelineResult
   steps/__init__.py  ORDEN de los pasos; vive solo aquí
   steps/<paso>/      step.py (adaptador al motor) + service.py (lógica pura, testeable)
+                     (reconcile y outcome corren tras el ciclo, como pipeline aparte)
   storage/           una clase Table por tabla DuckDB, DDL + migraciones en COLUMNS_ADDED
   rules/             parser AST + funciones permitidas
   patterns/          patrones chartistas: pivots (zigzag en ATR), reversal y continuation
@@ -178,9 +179,16 @@ deploy/              docker-compose.yml del servidor (proyecto Compose propio, s
   sobre prod sin gastar cupo; con `--years N` lee staging (lo que deja `ingest
   backfill`, sin control de calidad) y desglosa por año. Prod solo guarda la ventana de
   250 sesiones: un histórico largo vive en staging.
-- Las señales llevan `pattern`, `stop_price` y `target_price` (nulos sin patrón), pero
-  nadie sigue todavía si la operación tocó stop u objetivo: `reconcile` solo mide el gap
-  de apertura.
+- Filtros de riesgo en las reglas de patrones (medidos sobre seis años de Américas):
+  stop a más del 12 % del cierre no es señal (todas), y `bull_flag` exige
+  `market_breadth_200 >= 0.5`. Esa variable la calcula el screener cada día (fracción
+  del panel con el cierre ajustado sobre su media de 200) y solo existe para hoy.
+  Perseguir la ruptura (cierre lejos de la línea rota) se midió y no empeora: sin filtro.
+- Las señales llevan `pattern`, `stop_price` y `target_price` (nulos sin patrón). El
+  paso `outcome` (12b, tras `reconcile`) sigue cada operación con niveles y escribe
+  `outcome` (objetivo | stop | anulada | caducada), fecha y retorno; NULL = abierta.
+  Usa los mismos criterios que `patterns stats` y velas sin ajustar: un split entre la
+  señal y el cierre descuadraría los niveles. No hay todavía comando que lo resuma.
 - `reevaluation_gate` (Europa) existe en el esquema pero ningún paso lo ejecuta.
 - FMP y FRED están declarados pero sin uso.
 - No hay conversión de divisas: cada señal va en su moneda local.

@@ -105,6 +105,9 @@ def test_the_digest_lists_buy_sell_watch_and_discarded() -> None:
     result = _result(
         StepReport("persist", StepStatus.OK, "5 señales", 0.2),
         StepReport("reconcile", StepStatus.OK, "3 señales del 2026-09-16: 3 conciliadas", 0.1),
+        StepReport(
+            "outcome", StepStatus.OK, "1 cerrada: MGM objetivo +15.2%; 4 siguen abiertas", 0.1
+        ),
     )
 
     message = build_digest(
@@ -133,6 +136,7 @@ def test_the_digest_lists_buy_sell_watch_and_discarded() -> None:
         "Lectura del día: Día tranquilo.",
         "",
         "Ayer: 3 señales del 2026-09-16: 3 conciliadas",
+        "Seguimiento: 1 cerrada: MGM objetivo +15.2%; 4 siguen abiertas",
         "ciclo 0 s · modelo 0.08 EUR (0.08 de 25 EUR este mes)",
     ]
 

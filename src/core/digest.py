@@ -161,6 +161,9 @@ def _footer(result: PipelineResult, data: Mapping[str, Any]) -> list[str]:
     reconciled = next((r.message for r in result.reports if r.name == "reconcile"), None)
     if reconciled:
         lines.append(f"Ayer: {reconciled}")
+    followed = next((r.message for r in result.reports if r.name == "outcome"), None)
+    if followed:
+        lines.append(f"Seguimiento: {followed}")
     tail = [f"ciclo {result.total_seconds:.0f} s"]
     llm = data.get("llm")
     if llm is not None:

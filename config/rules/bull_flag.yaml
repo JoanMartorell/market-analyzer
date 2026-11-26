@@ -17,13 +17,20 @@ window: 1
 
 conditions:
   - expr: "pat_bull_flag == 1"
-    weight: 0.6
+    weight: 0.4
     required: true                 # sin ruptura del patrón no hay señal
+  - expr: "(close - pat_stop) <= 0.12 * close"
+    weight: 0.1
+    required: true                 # stop a más del 12 %: en seis años de Américas, retorno medio negativo
+  - expr: "market_breadth_200 >= 0.5"
+    weight: 0.1
+    required: true                 # solo con el mercado fuerte: con menos de la mitad de los valores
+                                   # sobre su media de 200, la bandera acertó el 27 % (92 casos)
   - expr: "volume > 1.2 * avg_volume_20"
     weight: 0.2                    # ruptura con volumen por encima de lo normal
   - expr: "(pat_target - close) >= (close - pat_stop)"
     weight: 0.2                    # queda al menos tanto recorrido al objetivo como al stop
 
 output:
-  score_threshold: 0.6             # el patrón basta; volumen y recorrido ordenan los candidatos
+  score_threshold: 0.6             # las obligatorias bastan; volumen y recorrido ordenan los candidatos
   direction: long

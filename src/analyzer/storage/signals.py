@@ -13,6 +13,10 @@ las señales del día de esa región, no las acumula.
 Las columnas de conciliación las rellena el paso 12 al día siguiente, con
 la apertura real de la sesión de ejecución: son lo único que se actualiza
 en una señal ya escrita, y sustituir el día las deja otra vez vacías.
+
+Las columnas de desenlace las rellena el seguimiento (paso ``outcome``) el
+día en que la operación toca su objetivo o su stop, o caduca. Mientras
+están vacías, la operación sigue abierta.
 """
 
 from __future__ import annotations
@@ -52,9 +56,10 @@ SIGNAL_COLUMNS = (
     "created_at",
 )
 RECONCILE_COLUMNS = ("execution_open", "open_gap", "reconcile_status", "reconciled_at")
-LOADED_SIGNAL_COLUMNS = SIGNAL_COLUMNS + RECONCILE_COLUMNS
+OUTCOME_COLUMNS = ("outcome", "outcome_date", "outcome_return", "outcome_at")
+LOADED_SIGNAL_COLUMNS = SIGNAL_COLUMNS + RECONCILE_COLUMNS + OUTCOME_COLUMNS
 TEXT_LIST_COLUMNS = ("risks",)  # DuckDB las devuelve como arrays; aquí, listas
-DATE_COLUMNS = ("date", "execute_on")
+DATE_COLUMNS = ("date", "execute_on", "outcome_date")
 
 
 class SignalStore(Table):
@@ -92,6 +97,10 @@ class SignalStore(Table):
         "open_gap": "DOUBLE",  # execution_open / close - 1
         "reconcile_status": "VARCHAR",  # conciliada | desviada | sin_precio
         "reconciled_at": "TIMESTAMP",
+        "outcome": "VARCHAR",  # objetivo | stop | anulada | caducada; NULL = sigue abierta
+        "outcome_date": "DATE",  # sesión en la que se cerró
+        "outcome_return": "DOUBLE",  # bruto, a favor de la dirección, desde la apertura de entrada
+        "outcome_at": "TIMESTAMP",
     }
 
     # --- escritura ---------------------------------------------------------
@@ -149,6 +158,38 @@ class SignalStore(Table):
             self._con.unregister(view)
         return int(updated[0]) if updated else 0
 
+    def set_outcomes(self, closed: pd.DataFrame) -> int:
+        """Escribe desenlace, fecha y retorno en las señales de ``closed``, por clave.
+
+        Devuelve las señales actualizadas. Solo cierra señales que existen.
+        """
+        needed = (*SIGNAL_KEY, "outcome", "outcome_date", "outcome_return")
+        missing = [c for c in needed if c not in closed.columns]
+        if missing:
+            raise ValueError(f"faltan columnas del seguimiento: {', '.join(missing)}")
+        if closed.empty:
+            return 0
+        incoming = closed.loc[:, list(needed)].copy()
+        for column in ("ticker", "mic", "rule_id", "outcome"):
+            incoming[column] = incoming[column].astype(str)
+        incoming["date"] = pd.to_datetime(incoming["date"]).dt.date
+        incoming["outcome_date"] = pd.to_datetime(incoming["outcome_date"]).dt.date
+        incoming["outcome_return"] = incoming["outcome_return"].astype("float64")
+        incoming["outcome_at"] = datetime.now(UTC).replace(tzinfo=None)
+        view = f"outcomes_{self.NAME}"
+        self._con.register(view, incoming)
+        try:
+            updated = self._con.execute(
+                f"UPDATE {self.table} AS s SET "  # noqa: S608 - tabla validada
+                "outcome = r.outcome, outcome_date = r.outcome_date, "
+                "outcome_return = r.outcome_return, outcome_at = r.outcome_at "
+                f"FROM {view} AS r WHERE s.ticker = r.ticker AND s.mic = r.mic "
+                "AND s.date = r.date AND s.rule_id = r.rule_id"
+            ).fetchone()
+        finally:
+            self._con.unregister(view)
+        return int(updated[0]) if updated else 0
+
     # --- lectura -----------------------------------------------------------
 
     def load(self, region: str, as_of: date) -> pd.DataFrame:
@@ -175,6 +216,22 @@ class SignalStore(Table):
                 "AND (reconcile_status IS NULL OR execute_on = ?) "
                 "ORDER BY execute_on, score DESC, ticker, mic, rule_id",
                 [region, as_of, as_of],
+            ).df()
+        )
+
+    def pending_outcomes(self, region: str, as_of: date) -> pd.DataFrame:
+        """Operaciones de ``region`` aún abiertas a ``as_of``: con niveles y sin desenlace.
+
+        Una señal sin stop u objetivo (una regla sin patrón) no es una
+        operación que se pueda seguir y no entra.
+        """
+        return self._frame(
+            self._con.execute(
+                f"SELECT {', '.join(LOADED_SIGNAL_COLUMNS)} FROM {self.table} "  # noqa: S608
+                "WHERE region = ? AND execute_on <= ? AND outcome IS NULL "
+                "AND stop_price IS NOT NULL AND target_price IS NOT NULL "
+                "ORDER BY execute_on, ticker, mic, rule_id",
+                [region, as_of],
             ).df()
         )
 

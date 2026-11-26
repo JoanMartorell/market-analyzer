@@ -33,6 +33,7 @@ from analyzer.storage.prices import (
 )
 from analyzer.storage.signals import (
     LOADED_SIGNAL_COLUMNS,
+    OUTCOME_COLUMNS,
     RECONCILE_COLUMNS,
     SIGNAL_COLUMNS,
     SIGNAL_KEY,
@@ -64,6 +65,7 @@ __all__ = [
     "MEMBER_COLUMNS",
     "NEWS_COLUMNS",
     "OPTIONAL_PRICE_COLUMNS",
+    "OUTCOME_COLUMNS",
     "PRICE_COLUMNS",
     "RECONCILE_COLUMNS",
     "SIGNAL_COLUMNS",

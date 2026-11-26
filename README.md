@@ -80,6 +80,7 @@ Doce pasos, en este orden y en ningún otro sitio (`src/analyzer/steps/__init__.
 | 10 | `persist` | Señal con hash de regla y panel, veredicto y sesión de ejecución. |
 | 11 | entrega | Resumen del día y un mensaje con gráfico por cada operación, por consola o Telegram (lo hace `core`, no un paso). |
 | 12 | `reconcile` | Al día siguiente: apertura real frente al cierre asumido; `conciliada`, `desviada` o `sin_precio`. |
+| 12b | `outcome` | Sigue cada operación abierta: `objetivo`, `stop`, `anulada` (hueco) o `caducada` (40 sesiones). |
 
 `as_of` nunca es "hoy": es la última sesión cuyo cierre es anterior al lanzamiento en
 todos los mercados de la región. Las señales del día D se ejecutan en la apertura de la
@@ -104,6 +105,15 @@ Una ruptura no es señal si deja el precio en el extremo de toda la secuencia: u
 cuyo cierre es el más alto de las últimas 110 sesiones (las que enseña el gráfico) se
 descarta, y lo mismo una venta en el más bajo. En cinco años de Américas eso quita dos
 de cada tres banderas alcistas y triángulos ascendentes, y casi ningún doble suelo.
+
+Dos filtros de riesgo van en las reglas, medidos sobre seis años de Américas:
+
+- **Stop a más del 12 % del cierre**: no es señal. Esas operaciones dieron retorno medio
+  negativo en las cuatro figuras de compra.
+- **Bandera alcista solo con el mercado fuerte**: exige que al menos la mitad de los
+  valores del panel estén sobre su media de 200 sesiones (`market_breadth_200`). Con
+  menos, acertó el 27 %. El doble suelo no lleva este filtro: es de giro y funciona
+  mejor justo cuando el mercado está débil.
 
 El modelo está apagado (`llm.enabled: false`): no hay veredicto ni se descargan
 noticias, y cada candidato de las reglas es una operación con su mensaje y su gráfico.

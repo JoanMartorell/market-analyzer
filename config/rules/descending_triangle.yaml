@@ -17,13 +17,16 @@ window: 1
 
 conditions:
   - expr: "pat_descending_triangle == 1"
-    weight: 0.6
+    weight: 0.5
     required: true                 # sin ruptura del patrón no hay señal
+  - expr: "(pat_stop - close) <= 0.12 * close"
+    weight: 0.1
+    required: true                 # stop a más del 12 %: en seis años de Américas, retorno medio negativo
   - expr: "volume > 1.2 * avg_volume_20"
     weight: 0.2                    # ruptura con volumen por encima de lo normal
   - expr: "(close - pat_target) >= (pat_stop - close)"
     weight: 0.2                    # queda al menos tanto recorrido al objetivo como al stop
 
 output:
-  score_threshold: 0.6             # el patrón basta; volumen y recorrido ordenan los candidatos
+  score_threshold: 0.6             # las obligatorias bastan; volumen y recorrido ordenan los candidatos
   direction: short

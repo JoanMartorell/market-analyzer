@@ -13,6 +13,7 @@ import pytest
 from analyzer.engine import StepContext, StepError
 from analyzer.steps.indicators import INDICATOR_COLUMNS
 from analyzer.steps.screener import CANDIDATE_COLUMNS, Screener, run_screener
+from analyzer.steps.screener.service import market_breadth
 from analyzer.storage import UNIVERSE_COLUMNS, IndicatorStore, connect
 from core.config import AppConfig, Env, Rule
 
@@ -272,6 +273,73 @@ def test_a_rule_without_patterns_never_borrows_pattern_levels(store: IndicatorSt
     assert by_rule.loc["double_bottom", "pattern"] == "double_bottom"
     assert pd.isna(by_rule.loc["oversold_uptrend", "pattern"])
     assert pd.isna(by_rule.loc["oversold_uptrend", "stop_price"])
+
+
+# --- filtros de riesgo de las reglas reales ---------------------------------------------
+
+
+def _fresh_store() -> IndicatorStore:
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE SCHEMA prod")
+    return IndicatorStore(con, "prod", INDICATOR_COLUMNS)
+
+
+def _breakout(ticker: str, column: str, *, stop: float = 95.0) -> pd.DataFrame:
+    """Un valor a 100 que rompe hoy ``column``, con el stop indicado y objetivo en 108."""
+    out = _history(ticker)
+    out[["pat_entry", "pat_stop", "pat_target"]] = np.nan
+    out.loc[out.index[-1], [column, "pat_entry", "pat_stop", "pat_target"]] = [
+        1.0,
+        99.0,
+        stop,
+        108.0,
+    ]
+    return out
+
+
+def test_market_breadth_counts_only_values_with_a_200_session_average() -> None:
+    panel = pd.DataFrame(
+        {"adj_close": [10.0, 10.0, 10.0, 10.0], "sma_200": [9.0, 11.0, np.nan, 9.0]}
+    )
+
+    assert market_breadth(panel) == pytest.approx(2 / 3)  # el valor sin media no cuenta
+    assert np.isnan(market_breadth(panel.assign(sma_200=np.nan)))
+
+
+def test_a_stop_further_than_twelve_percent_is_not_a_signal(cfg: AppConfig) -> None:
+    store = _fresh_store()
+    store.upsert(
+        pd.concat(
+            [
+                _breakout("NEAR", "pat_double_bottom", stop=90.0),  # stop al 10 %
+                _breakout("FAR", "pat_double_bottom", stop=85.0),  # stop al 15 %
+            ]
+        )
+    )
+    panel = _panel(store, {"NEAR": "Technology", "FAR": "Technology"})
+
+    report = _run(store, panel, [cfg.rules["double_bottom"]])
+
+    assert report.candidates["ticker"].tolist() == ["NEAR"]
+
+
+def test_bull_flag_needs_more_than_half_the_market_above_its_average(cfg: AppConfig) -> None:
+    rules = [cfg.rules["bull_flag"], cfg.rules["double_bottom"]]
+    figures = [_breakout("FLAG", "pat_bull_flag"), _breakout("BTM", "pat_double_bottom")]
+
+    def candidates(others_close: float) -> list[tuple[str, str]]:
+        # FLAG y BTM van sobre su media de 200 (90); los otros tres deciden el régimen.
+        store = _fresh_store()
+        rest = [_history(f"W{i}", close=others_close) for i in range(3)]
+        store.upsert(pd.concat([*figures, *rest]))
+        panel = _panel(store, dict.fromkeys(["FLAG", "BTM", "W0", "W1", "W2"], "Technology"))
+        found = _run(store, panel, rules).candidates
+        return sorted(zip(found["ticker"], found["rule_id"], strict=True))
+
+    # Mercado débil (2 de 5 sobre su media): el doble suelo sale, la bandera no.
+    assert candidates(80.0) == [("BTM", "double_bottom")]
+    # Mercado fuerte (5 de 5): salen los dos.
+    assert candidates(100.0) == [("BTM", "double_bottom"), ("FLAG", "bull_flag")]
 
 
 # --- paso -----------------------------------------------------------------------------

@@ -17,6 +17,7 @@ from analyzer.steps.indicators import Indicators
 from analyzer.steps.ingest import Ingest
 from analyzer.steps.llm import Llm
 from analyzer.steps.news import News
+from analyzer.steps.outcome import Outcome
 from analyzer.steps.persist import Persist
 from analyzer.steps.quality import Quality
 from analyzer.steps.reconcile import Reconcile
@@ -39,7 +40,10 @@ DAILY_STEPS: tuple[Callable[[], Step], ...] = (
     Persist,  # 10. señal + hash de reglas + snapshot
 )
 
-RECONCILE_STEPS: tuple[Callable[[], Step], ...] = (Reconcile,)  # 12. al día siguiente
+RECONCILE_STEPS: tuple[Callable[[], Step], ...] = (
+    Reconcile,  # 12. al día siguiente: apertura real frente al cierre asumido
+    Outcome,  # 12b. operaciones abiertas: ¿tocaron objetivo o stop?
+)
 
 
 def build_daily_steps() -> list[Step]:
